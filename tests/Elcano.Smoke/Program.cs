@@ -18,6 +18,7 @@ if (args[0] == "--prepare-extensions")
     return;
 }
 SettingsMigrationChecks.Run(directory);
+await ObjectTransferChecks.RunAsync();
 void Check(bool condition, string description)
 {
     if (!condition) throw new InvalidOperationException(description);

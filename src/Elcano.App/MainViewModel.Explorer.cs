@@ -163,7 +163,7 @@ public sealed partial class MainViewModel
 
     public void OpenSelected()
     {
-        if (!CanBrowse() || SelectedEntry is not { } entry) return;
+        if (!CanBrowse() || TransferEntries.Length > 1 || SelectedEntry is not { } entry) return;
         if (entry.IsFolder) _ = RunAsync("Abriendo carpeta…", token => NavigateFolderAsync(entry.Key, token));
         else if (CanPreview(entry)) _ = PreviewSelectedAsync();
         else Status = "El visor admite archivos Parquet, CSV y TXT. Puedes descargar otros formatos con clic secundario.";

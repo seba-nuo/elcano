@@ -1,5 +1,17 @@
 # Historial de cambios
 
+## Sin publicar
+
+- Descarga de archivos grandes en rangos de 8 MiB, con reanudación automática tras cortes HTTP y presupuesto acotado de reintentos.
+- Verificación de ETag, versión, rangos y tamaño descargado; errores de descarga claros y conservación del archivo anterior ante fallos o cancelación.
+- Regresión HTTP de 100 MiB con cortes de conexión y comparación SHA-256 del contenido final.
+
+- Copia y movimiento de archivos y carpetas completas con selección múltiple, selector de destino y atajos Ctrl+C, Ctrl+X y Ctrl+V.
+- Transferencias dentro de la misma conexión, entre carpetas o buckets, sin descargar el contenido al PC; copia multipart para archivos grandes.
+- Inventario previo de conflictos, reemplazo explícito y verificación de todas las copias antes de retirar los originales al mover.
+- Progreso y cancelación, conservación de metadatos y etiquetas y actualización de cachés y listados tras operaciones parciales.
+- Pruebas de ETags, versiones, copia multipart, HTTP S3 y selector de destino en ambos temas.
+
 ## 0.2.1
 
 - Nuevo nombre **Elcano**, inspirado en Juan Sebastián Elcano: interfaz, ejecutable, solución, proyectos, scripts y paquetes portables actualizados.

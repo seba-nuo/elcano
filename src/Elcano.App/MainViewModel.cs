@@ -136,6 +136,7 @@ public sealed partial class MainViewModel : Observable
         set
         {
             if (!Set(ref selectedProfile, value)) return;
+            ClearTransferClipboard();
             InvalidateCache();
             connected = false; Buckets.Clear(); selectedBucket = null; prefix = "";
             Notify(nameof(SelectedBucket)); NotifyLocation(); NotifyConnection(); Notify(nameof(EndpointLabel));
@@ -215,12 +216,13 @@ public sealed partial class MainViewModel : Observable
             pageIndex--; SetPage(page);
         }), () => CanBrowse() && pageIndex > 0);
         UploadCommand = Command(ChooseUpload, CanBrowse);
-        DownloadCommand = Command(ChooseDownload, () => CanBrowse() && SelectedEntry is not null);
-        DeleteCommand = Command(DeleteSelected, () => CanBrowse() && SelectedEntry is not null);
-        PreviewCommand = Command(() => _ = PreviewSelectedAsync(), () => CanBrowse() && CanPreview(SelectedEntry));
+        DownloadCommand = Command(ChooseDownload, () => CanBrowse() && TransferEntries.Length == 1);
+        DeleteCommand = Command(DeleteSelected, () => CanBrowse() && TransferEntries.Length == 1);
+        PreviewCommand = Command(() => _ = PreviewSelectedAsync(), () => CanBrowse() && TransferEntries.Length == 1 && CanPreview(SelectedEntry));
         LocalPreviewCommand = Command(ChooseLocalPreview, () => IsIdle);
         CancelCommand = Command(() => operation?.Cancel(), () => IsBusy);
         ClosePreviewCommand = Command(ClearPreview, () => IsIdle);
+        InitializeTransferCommands();
     }
 
     private ActionCommand Command(Action action, Func<bool> canExecute) { var command = new ActionCommand(action, canExecute); commands.Add(command); return command; }
@@ -249,6 +251,9 @@ public sealed partial class MainViewModel : Observable
             if (IsPreviewOpen) QueryError = exception.Message; else Error = exception.Message;
             Status = "La consulta no se completó. Se conserva el último resultado disponible.";
         }
+        catch (S3DownloadException exception) { RecordFailure(exception.InnerException ?? exception, action.Method.Name); Error = exception.Message; Status = "La descarga no se completó. No se reemplazó el archivo de destino."; }
+        catch (ObjectTransferException exception) { RecordFailure(exception, action.Method.Name); Error = exception.Message; Status = "La transferencia no se completó. Revisa el detalle antes de reintentar."; }
+        catch (ObjectTransferCanceledException exception) { Status = exception.Message; }
         catch (FolderTransferException exception) { RecordFailure(exception, action.Method.Name); Error = exception.Message; Status = "La operación de carpeta no se completó."; }
         catch (OperationCanceledException) { Status = "Operación cancelada. Los cambios ya completados se conservan."; }
         catch (AmazonS3Exception exception)

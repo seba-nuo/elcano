@@ -99,12 +99,16 @@ public sealed partial class MainViewModel
     private void ChooseDownload()
     {
         if (SelectedEntry is { IsFolder: true } folder) { ChooseFolderDownload(folder); return; }
-        if (SelectedEntry is not { IsFolder: false } entry) return;
+        if (SelectedEntry is not { IsFolder: false } entry || SelectedProfile is not { } profile || SelectedBucket is not { } bucket) return;
         var dialog = new SaveFileDialog { FileName = System.IO.Path.GetFileName(entry.Name), Title = "Descargar archivo", OverwritePrompt = true };
         if (dialog.ShowDialog() != true) return;
         _ = RunAsync($"Descargando {entry.Name}…", async token =>
         {
-            await s3.DownloadAsync(SelectedProfile!, SelectedBucket!, entry.Key, dialog.FileName, new Progress<TransferProgress>(value => Progress = value.Percent), token);
+            await s3.DownloadAsync(profile, bucket, entry.Key, dialog.FileName, new Progress<TransferProgress>(value =>
+            {
+                Progress = value.Percent;
+                Status = $"Descargando {entry.Name}: {ObjectEntry.FormatSize(value.Done)} / {ObjectEntry.FormatSize(value.Total)}";
+            }), token);
             Status = $"Descarga terminada: {dialog.FileName}";
         });
     }

@@ -96,8 +96,16 @@
           <Button Grid.Column="1" Content="×" Command="{Binding ClearFilterCommand}" Style="{StaticResource IconButton}" Margin="4,0,0,0" Visibility="{Binding HasFilter, Converter={StaticResource BoolVisibility}}" ToolTip="Limpiar filtro" AutomationProperties.Name="Limpiar filtro"/>
         </Grid>
 
+        <Border Grid.Row="4" Background="{DynamicResource SurfaceAlt}" CornerRadius="4" Margin="0,0,0,8" Padding="5,3" Visibility="{Binding HasTransferClipboard, Converter={StaticResource BoolVisibility}}">
+          <DockPanel ToolTip="{Binding TransferClipboardDetails}">
+            <Button DockPanel.Dock="Right" Content="×" Command="{Binding ClearTransferClipboardCommand}" Style="{StaticResource IconButton}" Width="24" Height="26" ToolTip="Cancelar selección para transferir · Esc" AutomationProperties.Name="Cancelar selección para transferir"/>
+            <Button DockPanel.Dock="Right" Content="…" Command="{Binding ChooseClipboardDestinationCommand}" Style="{StaticResource IconButton}" Width="26" Height="26" Margin="3,0" ToolTip="Elegir destino y opciones" AutomationProperties.Name="Elegir destino y opciones"/>
+            <Button DockPanel.Dock="Right" Content="Pegar" Command="{Binding PasteObjectsCommand}" Padding="6,3" ToolTip="Pegar en la carpeta actual · Ctrl+V"/>
+            <TextBlock Text="{Binding TransferClipboardLabel}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="11" Margin="2,0,5,0"/>
+          </DockPanel>
+        </Border>
         <Grid Grid.Row="5">
-          <ListBox x:Name="ObjectGrid" ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedEntry}"
+          <ListBox x:Name="ObjectGrid" ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedEntry}" SelectionMode="Extended" SelectionChanged="ExplorerSelectionChanged"
                    MouseDoubleClick="OpenObject" KeyDown="OpenObjectKey" PreviewMouseRightButtonDown="SelectContextFile" ContextMenuOpening="OpenFileMenu"
                    ScrollViewer.ScrollChanged="ExplorerScrolled"
                    IsEnabled="{Binding IsIdle}" BorderThickness="0" Background="Transparent"
@@ -105,6 +113,13 @@
                    VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
             <ListBox.ContextMenu>
               <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                <MenuItem Header="Copiar" InputGestureText="Ctrl+C" Command="{Binding CopyObjectsCommand}"/>
+                <MenuItem Header="Cortar" InputGestureText="Ctrl+X" Command="{Binding CutObjectsCommand}"/>
+                <MenuItem Header="Pegar aquí" InputGestureText="Ctrl+V" Command="{Binding PasteObjectsCommand}"/>
+                <Separator/>
+                <MenuItem Header="Copiar a…" Command="{Binding CopyToCommand}"/>
+                <MenuItem Header="Mover a…" Command="{Binding MoveToCommand}"/>
+                <Separator/>
                 <MenuItem Header="{Binding DownloadAction}" Command="{Binding DownloadCommand}"/>
                 <MenuItem Header="{Binding DeleteAction}" Command="{Binding DeleteCommand}" Foreground="{DynamicResource ErrorText}"/>
               </ContextMenu>

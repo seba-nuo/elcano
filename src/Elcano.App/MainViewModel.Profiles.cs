@@ -48,6 +48,7 @@ public sealed partial class MainViewModel
 
     private async Task ConnectAsync(CancellationToken token)
     {
+        ClearTransferClipboard();
         InvalidateCache();
         connected = false; NotifyConnection();
         ClearPage(); ClearPreview(); Buckets.Clear(); selectedBucket = null; Notify(nameof(SelectedBucket)); NotifyLocation();

@@ -66,6 +66,7 @@ internal static class Program
             Check(picker.ShowDialog() == true, "Selector confirma la elección de columnas");
             vm.SelectedProfile = new ConnectionProfile { Name = "Pruebas", Endpoint = "http://localhost:9000", AccessKey = "test", SecretKey = "test-secret" };
             vm.ConnectCommand.Execute(null); Wait(Idle(vm));
+            CheckTransferInterface(app, window, vm, storage, output);
             vm.Filter = "pages"; vm.SelectedEntry = vm.Entries.Single(); vm.OpenSelected(); Wait(Idle(vm));
             Check(vm.Filter == "" && vm.Entries.Count == 200, "Una carpeta nueva no hereda un filtro que oculte sus archivos");
             vm.NextPageCommand.Execute(null); Wait(Idle(vm)); vm.SelectedEntry = vm.Entries[10]; var selected = vm.SelectedEntry.Key; vm.RememberExplorerScroll(10);
@@ -89,6 +90,50 @@ internal static class Program
         finally { vm.StopBackgroundWork(); window.Close(); app.Shutdown(); }
     }
     private static void Check(bool ok, string message) { if (!ok) throw new InvalidOperationException(message); Console.WriteLine("PASS " + message); }
+    private static void CheckTransferInterface(Application app, MainWindow window, MainViewModel vm, FakeStorage storage, string output)
+    {
+        var explorer = (ListBox)window.FindName("ObjectGrid");
+        explorer.SelectedItems.Clear(); explorer.SelectedItems.Add(vm.Entries.Single(entry => entry.Key == "a/")); explorer.SelectedItems.Add(vm.Entries.Single(entry => entry.Key == "b/"));
+        vm.CopyObjectsCommand.Execute(null); Pump(window);
+        Check(vm.HasTransferClipboard && vm.TransferClipboardLabel.Contains("2 elementos") && vm.PasteObjectsCommand.CanExecute(null), "La selección múltiple prepara una copia sin cambiar archivos");
+        Check(!vm.DeleteCommand.CanExecute(null) && !vm.DownloadCommand.CanExecute(null), "Las acciones de un solo archivo no actúan sobre una selección múltiple");
+        ThemeManager.Apply(true); Pump(window); Save(window, Path.Combine(output, "transfer-clipboard-dark.png"));
+        vm.SelectedBucket = "otro"; Wait(Idle(vm));
+        Check(vm.HasTransferClipboard && vm.PasteObjectsCommand.CanExecute(null), "La selección para pegar se conserva al cambiar de bucket");
+        vm.ClearTransferClipboardCommand.Execute(null);
+        Check(!vm.HasTransferClipboard && !vm.PasteObjectsCommand.CanExecute(null), "Cancelar la selección desactiva pegar");
+        vm.SelectedBucket = "demo"; Wait(Idle(vm));
+        var selected = vm.Entries.Single(entry => entry.Key == "a/"); explorer.SelectedItems.Clear(); explorer.SelectedItems.Add(selected);
+        vm.CutObjectsCommand.Execute(null);
+        Check(vm.TransferClipboardLabel.StartsWith("Mover:") && storage.Objects.ContainsKey("a/sub/archivo.txt"), "Cortar solo prepara el movimiento y conserva los originales");
+        var profile = vm.SelectedProfile!;
+        vm.SelectedProfile = profile with { Id = Guid.NewGuid(), Name = "Otra conexión" };
+        Check(!vm.HasTransferClipboard && !vm.PasteObjectsCommand.CanExecute(null), "Cambiar de conexión limpia el portapapeles interno");
+        vm.SelectedProfile = profile; vm.ConnectCommand.Execute(null); Wait(Idle(vm));
+
+        var pickerStorage = new FakeStorage();
+        for (var i = 0; i < 450; i++) pickerStorage.Objects[$"carpeta-{i:D3}/archivo.txt"] = [1];
+        var picker = new TransferDestinationDialog(pickerStorage, profile, ["demo", "otro"], "demo", "", [selected], true)
+        { Owner = window, Left = -16000, Top = -16000, WindowStartupLocation = WindowStartupLocation.Manual };
+        app.Dispatcher.BeginInvoke(() =>
+        {
+            var folders = (ListBox)picker.FindName("Folders"); var more = (Button)picker.FindName("MoreButton");
+            Check(folders.Items.Count == 200 && more.Visibility == Visibility.Visible, "El selector de destino pagina las carpetas");
+            more.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(folders.Items.Count == 400, "El selector carga más carpetas sin perder las anteriores");
+            more.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(folders.Items.Count == 450 && more.Visibility == Visibility.Collapsed, "El selector termina la paginación sin peticiones repetidas");
+            ((ComboBox)picker.FindName("BucketInput")).SelectedItem = "otro";
+            ((TextBox)picker.FindName("PathInput")).Text = "destino/nuevo";
+            ((CheckBox)picker.FindName("ReplaceInput")).IsChecked = true;
+            Check(((Button)picker.FindName("AcceptButton")).IsEnabled, "El selector admite otro bucket y una carpeta virtual nueva");
+            foreach (var dark in new[] { true, false })
+            { ThemeManager.Apply(dark); Pump(picker); Save(picker, Path.Combine(output, dark ? "transfer-destination-dark.png" : "transfer-destination-light.png")); }
+            ((Button)picker.FindName("AcceptButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }, DispatcherPriority.ContextIdle);
+        Check(picker.ShowDialog() == true && picker.Result == new TransferDestination("otro", "destino/nuevo/", true), "El selector confirma destino normalizado y política de reemplazo explícita");
+        ThemeManager.Apply(false);
+    }
     private static void Pump(Window window) { window.Dispatcher.Invoke(() => { }, DispatcherPriority.ContextIdle); window.UpdateLayout(); }
     private static void Wait(Task task)
     { if (!task.IsCompleted) { var frame = new DispatcherFrame(); _ = task.ContinueWith(_ => Application.Current.Dispatcher.BeginInvoke(() => frame.Continue = false)); Dispatcher.PushFrame(frame); } task.GetAwaiter().GetResult(); }
@@ -97,5 +142,14 @@ internal static class Program
     private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
     { for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++) { var child = VisualTreeHelper.GetChild(parent, i); yield return child; foreach (var nested in Descendants(child)) yield return nested; } }
     private static void Save(Window window, string path)
-    { var content = (FrameworkElement)window.Content; var bitmap = new RenderTargetBitmap((int)content.ActualWidth, (int)content.ActualHeight, 96, 96, PixelFormats.Pbgra32); bitmap.Render(content); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap)); using var stream = File.Create(path); encoder.Save(stream); }
+    {
+        var content = (FrameworkElement)window.Content;
+        var width = (int)Math.Ceiling(content.ActualWidth + content.Margin.Left + content.Margin.Right);
+        var height = (int)Math.Ceiling(content.ActualHeight + content.Margin.Top + content.Margin.Bottom);
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        var background = new DrawingVisual();
+        using (var drawing = background.RenderOpen()) drawing.DrawRectangle(window.Background, null, new Rect(0, 0, width, height));
+        bitmap.Render(background); bitmap.Render(content);
+        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap)); using var stream = File.Create(path); encoder.Save(stream);
+    }
 }

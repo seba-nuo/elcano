@@ -12,6 +12,7 @@ El nombre está inspirado en el navegante [Juan Sebastián Elcano](https://www.m
 - Filtrar y ordenar los archivos de la página actual.
 - Subir archivos con progreso, cancelación y carga multipart para archivos grandes.
 - Descargar archivos por streaming, descargar carpetas como ZIP y eliminar archivos o carpetas desde su menú contextual.
+- Copiar y mover selecciones de archivos y carpetas completas dentro de la misma conexión, incluso entre buckets, con selector de destino y atajos de copiar, cortar y pegar.
 - Consultar Parquet y CSV remotos o locales con SQL, vista previa y autocompletado de columnas.
 - Abrir TXT como texto y reutilizar vistas recientes mediante una caché limitada en memoria.
 - Alternar entre tema claro y oscuro, con la preferencia guardada en el equipo.
@@ -92,6 +93,34 @@ Para cambiar de servidor, selecciona otro perfil y pulsa **Conectar**. Si se cre
 Las operaciones de carpetas preparan un inventario temporal de claves que se elimina al terminar. La descarga transmite el contenido al ZIP sin cargar los archivos completos en memoria; el archivo de destino se reemplaza solo cuando termina correctamente. Al cancelar o fallar se elimina el ZIP parcial. Los nombres incompatibles con Windows y las colisiones de mayúsculas se rechazan para evitar perder archivos al extraerlos.
 
 La eliminación de carpetas trabaja por lotes y puede cancelarse. Los objetos ya eliminados no se restauran al cancelar o ante un error; el explorador intenta actualizarse al terminar. Se eliminan las claves visibles: en buckets con versionado no se purga el historial. Estas acciones requieren seleccionar una carpeta concreta y no admiten la raíz completa del bucket.
+
+La descarga individual de archivos usa peticiones de hasta **8 MiB** y un buffer
+de **64 KiB**, sin cargar el archivo completo en memoria. Si una lectura HTTP se
+interrumpe, reanuda desde el último byte guardado, con hasta **tres reintentos por
+bloque**. Cada respuesta debe respetar el rango, tamaño y ETag del objeto; si
+hay identificador de versión también se comprueba. El destino solo se reemplaza
+cuando la descarga termina íntegra. Al cancelar se elimina el temporal; una
+descarga nueva comienza desde cero. La interfaz muestra los bytes descargados
+sobre el tamaño total. Esta recuperación se aplica a **Descargar archivo**;
+la descarga de carpetas ZIP continúa usando su flujo independiente.
+
+## Copiar y mover archivos o carpetas
+
+1. Selecciona uno o varios elementos en el explorador con **Ctrl+clic** o **Shift+clic**. **Ctrl+A** selecciona los elementos visibles de la página actual.
+2. Con clic secundario, elige **Copiar a…** o **Mover a…**.
+3. Elige el bucket y la carpeta de destino. Haz doble clic para entrar en carpetas, usa **↑** para subir y **Más carpetas** para continuar un listado grande. Puedes escribir una ruta nueva y dejarla vacía para usar la raíz del bucket.
+4. Si necesitas sobrescribir archivos, activa **Reemplazar archivos si ya existen**. Sin esa opción, un conflicto detiene la preparación antes de copiar o eliminar objetos.
+5. Pulsa **Continuar**, revisa el origen, el destino, el tamaño y los reemplazos previstos y confirma.
+
+También puedes usar **Copiar / Ctrl+C** o **Cortar / Ctrl+X**, navegar al destino y pulsar **Pegar / Ctrl+V**. La banda del explorador recuerda la selección pendiente; **…** abre el selector de destino y las opciones de reemplazo, y **× / Esc** la descarta. **Cortar** prepara la selección y conserva los originales hasta confirmar el movimiento. Esta selección interna permite cambiar de bucket y se limpia al cambiar de conexión o reconectar. Los atajos solo se aplican al explorador; en el visor **Ctrl+C** continúa copiando texto o celdas.
+
+Los elementos conservan sus nombres y subcarpetas. Por ejemplo, copiar `ventas/2026/` a `archivo/` genera `archivo/2026/`. Se conservan los marcadores de carpetas vacías y los metadatos y etiquetas de los archivos. Los marcadores vacíos ya existentes en destino se reutilizan. Para descargar o eliminar desde el menú actual, selecciona un solo elemento.
+
+La copia se realiza dentro del servidor, con memoria del cliente acotada y sin descargar el contenido al PC. Los archivos grandes se copian por partes. El inventario y las confirmaciones de copia se guardan temporalmente en disco y se eliminan al terminar. Hay progreso, cancelación y actualización de las cachés y listados afectados.
+
+Al **mover**, primero se copian y verifican todos los objetos inventariados y luego se retiran los originales exactos. Una copia fallida impide iniciar esa fase de eliminación. Si cancelas durante la eliminación o hay un fallo, las copias y eliminaciones ya completadas se conservan; una petición en curso puede terminar después de cancelar. Revisa el resultado antes de reintentar. En buckets con versionado, se elimina la clave visible y se conserva el historial según la política del servidor.
+
+**Mover no es atómico:** evita modificar el origen y el destino desde otros clientes durante la operación. Se envían condiciones por ETag y se revisan versión y tamaño, pero su cumplimiento depende del servidor; algunas versiones de MinIO Community han ignorado condiciones de eliminación. No se promete una transacción ni un bloqueo entre clientes. El destino debe estar en la misma conexión; no se admiten transferencias entre servidores diferentes ni carpetas solapadas con el origen. Consulta el [diseño y las fuentes técnicas](docs/object-transfers.md).
 
 ## Visualización de archivos
 

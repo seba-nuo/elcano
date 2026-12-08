@@ -46,17 +46,24 @@ public partial class MainWindow : Window
     }
     private void OpenObjectKey(object sender, KeyEventArgs e)
     {
+        if (Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            var command = e.Key switch { Key.C => ViewModel.CopyObjectsCommand, Key.X => ViewModel.CutObjectsCommand, Key.V => ViewModel.PasteObjectsCommand, _ => null };
+            if (command is not null) { if (command.CanExecute(null)) command.Execute(null); e.Handled = true; return; }
+        }
+        if (e.Key == Key.Escape && ViewModel.ClearTransferClipboardCommand.CanExecute(null)) { ViewModel.ClearTransferClipboardCommand.Execute(null); e.Handled = true; return; }
         if (e.Key == Key.Enter) { ViewModel.OpenSelected(); e.Handled = true; }
     }
+    private void ExplorerSelectionChanged(object sender, SelectionChangedEventArgs e) => ViewModel.SetExplorerSelection(ObjectGrid.SelectedItems.Cast<ObjectEntry>());
     private void SelectContextFile(object sender, MouseButtonEventArgs e)
     {
         if (ItemsControl.ContainerFromElement(ObjectGrid, e.OriginalSource as DependencyObject) is ListBoxItem item)
-        { item.IsSelected = true; item.Focus(); }
-        else ObjectGrid.SelectedItem = null;
+        { if (!item.IsSelected) { ObjectGrid.SelectedItems.Clear(); item.IsSelected = true; } item.Focus(); }
+        else ObjectGrid.SelectedItems.Clear();
     }
     private void OpenFileMenu(object sender, ContextMenuEventArgs e)
     {
-        if (ViewModel.SelectedEntry is null) e.Handled = true;
+        if (ViewModel.SelectedEntry is null && !ViewModel.HasTransferClipboard) e.Handled = true;
     }
 
     private void QueryChanged(object sender, EventArgs e)

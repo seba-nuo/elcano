@@ -8,13 +8,13 @@ namespace Elcano.Core;
 
 public sealed class S3Service : IS3Service
 {
-    public static AmazonS3Client CreateClient(ConnectionProfile profile)
+    public static AmazonS3Client CreateClient(ConnectionProfile profile, TimeSpan? timeout = null)
     {
         profile.Validate();
         return new AmazonS3Client(new BasicAWSCredentials(profile.AccessKey, profile.SecretKey), new AmazonS3Config
         {
             ServiceURL = profile.Endpoint.TrimEnd('/'), ForcePathStyle = true,
-            AuthenticationRegion = profile.Region, Timeout = TimeSpan.FromSeconds(45), MaxErrorRetry = 2
+            AuthenticationRegion = profile.Region, Timeout = timeout ?? TimeSpan.FromSeconds(45), MaxErrorRetry = 2
         });
     }
 
@@ -87,29 +87,8 @@ public sealed class S3Service : IS3Service
     public async Task DownloadAsync(ConnectionProfile profile, string bucket, string key, string path,
         IProgress<TransferProgress>? progress, CancellationToken cancellationToken)
     {
-        using var client = CreateClient(profile);
-        using var response = await client.GetObjectAsync(new GetObjectRequest { BucketName = bucket, Key = key }, cancellationToken);
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".part";
-        try
-        {
-            await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, true))
-            {
-                var buffer = new byte[64 * 1024];
-                long done = 0;
-                var clock = Stopwatch.StartNew();
-                int count;
-                while ((count = await response.ResponseStream.ReadAsync(buffer, cancellationToken)) > 0)
-                {
-                    await output.WriteAsync(buffer.AsMemory(0, count), cancellationToken);
-                    done += count;
-                    if (clock.ElapsedMilliseconds >= 100) { progress?.Report(new TransferProgress(done, response.ContentLength)); clock.Restart(); }
-                }
-                progress?.Report(new TransferProgress(done, response.ContentLength));
-            }
-            cancellationToken.ThrowIfCancellationRequested();
-            File.Move(temporary, path, true);
-        }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        using var client = CreateClient(profile, TimeSpan.FromMinutes(5));
+        await S3Downloader.DownloadAsync(client, bucket, key, path, progress, cancellationToken);
     }
 
     public async Task DeleteAsync(ConnectionProfile profile, string bucket, string key, CancellationToken cancellationToken)
