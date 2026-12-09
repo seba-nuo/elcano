@@ -6,9 +6,41 @@ using System.Globalization;
 
 namespace Elcano.App;
 
-public sealed class SelectableTextColumn : DataGridTextColumn
+public sealed class SelectableTextColumn : DataGridColumn
 {
+    private BindingBase? binding;
+    public BindingBase? Binding
+    {
+        get => binding;
+        set { binding = value; ClipboardContentBinding = value; displayBinding = null; displayStyle = selectionStyle = null; }
+    }
+    private Binding? displayBinding;
+    private Style? displayStyle, selectionStyle;
+    private void EnsureStyles(Binding source)
+    {
+        if (displayBinding is not null) return;
+        displayBinding = new Binding(source.Path.Path) { Mode = BindingMode.OneWay, Converter = CellTextConverter.Instance, TargetNullValue = "NULL" };
+        displayStyle = NullStyle(typeof(TextBlock), source.Path.Path);
+        selectionStyle = NullStyle(typeof(TextBox), source.Path.Path);
+    }
+    private static Style NullStyle(Type type, string path)
+    {
+        var style = new Style(type);
+        style.Setters.Add(new Setter(TextBlock.ForegroundProperty, new DynamicResourceExtension("Ink")));
+        var trigger = new DataTrigger { Binding = new Binding(path) { Converter = CellNullConverter.Instance, TargetNullValue = true }, Value = true };
+        trigger.Setters.Add(new Setter(TextBlock.ForegroundProperty, new DynamicResourceExtension("Muted")));
+        trigger.Setters.Add(new Setter(TextBlock.FontStyleProperty, FontStyles.Italic));
+        trigger.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, "Valor nulo; distinto de una cadena vacía."));
+        style.Triggers.Add(trigger); style.Seal(); return style;
+    }
     protected override FrameworkElement GenerateElement(DataGridCell cell, object dataItem)
+    {
+        var text = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
+        if (Binding is Binding binding) { EnsureStyles(binding); text.Style = displayStyle; text.SetBinding(TextBlock.TextProperty, displayBinding); }
+        else if (Binding is { } other) text.SetBinding(TextBlock.TextProperty, other);
+        return text;
+    }
+    protected override FrameworkElement GenerateEditingElement(DataGridCell cell, object dataItem)
     {
         var text = new TextBox
         {
@@ -22,18 +54,18 @@ public sealed class SelectableTextColumn : DataGridTextColumn
         text.SetResourceReference(TextBox.SelectionBrushProperty, "SelectionBrush");
         if (Binding is Binding binding)
         {
-            text.SetBinding(TextBox.TextProperty, new Binding(binding.Path.Path) { Mode = BindingMode.OneWay, Converter = CellTextConverter.Instance, TargetNullValue = "NULL" });
-            var style = new Style(typeof(TextBox), text.Style);
-            style.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("Ink")));
-            var trigger = new DataTrigger { Binding = new Binding(binding.Path.Path) { Converter = CellNullConverter.Instance, TargetNullValue = true }, Value = true };
-            trigger.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension("Muted")));
-            trigger.Setters.Add(new Setter(Control.FontStyleProperty, FontStyles.Italic));
-            trigger.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, "Valor nulo; distinto de una cadena vacía."));
-            style.Triggers.Add(trigger); text.Style = style;
+            EnsureStyles(binding); text.Style = selectionStyle; text.SetBinding(TextBox.TextProperty, displayBinding);
         }
-        else text.SetBinding(TextBox.TextProperty, Binding);
+        else if (Binding is { } other) text.SetBinding(TextBox.TextProperty, other);
         return text;
     }
+    protected override object PrepareCellForEdit(FrameworkElement element, RoutedEventArgs args)
+    {
+        // Editing mode is used only to select text; never replace text on a typing gesture.
+        var text = (TextBox)element; text.IsReadOnly = true; text.Focus(); text.SelectAll(); return text.Text;
+    }
+    protected override bool CommitCellEdit(FrameworkElement editingElement) => true;
+    public override void OnPastingCellClipboardContent(object item, object cellContent) { } // Results stay read-only, including paste gestures.
 }
 public sealed class CellTextConverter : IValueConverter
 {

@@ -237,6 +237,8 @@
       <Setter Property="ClipboardCopyMode" Value="IncludeHeader"/><Setter Property="CanUserDeleteRows" Value="False"/>
       <Setter Property="EnableRowVirtualization" Value="True"/><Setter Property="EnableColumnVirtualization" Value="True"/>
       <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+      <Setter Property="ScrollViewer.CanContentScroll" Value="True"/>
+      <Setter Property="ScrollViewer.IsDeferredScrollingEnabled" Value="True"/>
     </Style>
     <Style TargetType="DataGridRow">
       <Setter Property="Background" Value="{DynamicResource Surface}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/>

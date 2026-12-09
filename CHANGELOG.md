@@ -1,6 +1,13 @@
 # Historial de cambios
 
-## Sin publicar
+## 0.3.1
+
+- Apertura y consultas del visor con plazo de cinco minutos y lectura HTTP de hasta 120 segundos por petición, conservando la cancelación.
+- Apertura rápida de Parquet y CSV con 12 columnas iniciales y esquema completo; selección ampliable hasta 64 columnas y lectura Parquet sin precarga de bloques completos en la vista inicial.
+- Desplazamiento de tablas con celdas ligeras, estilos reutilizados y selección de texto de solo lectura al hacer doble clic o pulsar F2; actualización al soltar el deslizador.
+- Pruebas de lectura Parquet remota, transferencia parcial y respuesta de más de 60 segundos, además de una medición reproducible del desplazamiento horizontal.
+
+## 0.3.0
 
 - Descarga de archivos grandes en rangos de 8 MiB, con reanudación automática tras cortes HTTP y presupuesto acotado de reintentos.
 - Verificación de ETag, versión, rangos y tamaño descargado; errores de descarga claros y conservación del archivo anterior ante fallos o cancelación.

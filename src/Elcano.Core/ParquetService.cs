@@ -6,7 +6,7 @@ using DuckDB.NET.Native;
 namespace Elcano.Core;
 
 public sealed record ParquetPreview(DataTable Rows, DataTable Schema, string Source, string? Text = null, bool IsTruncated = false,
-    DataTable? ResultSchema = null, bool RowsTruncated = false, bool CellsTruncated = false);
+    DataTable? ResultSchema = null, bool RowsTruncated = false, bool CellsTruncated = false, bool IsQuickPreview = false);
 
 public sealed class ParquetService
 {
@@ -15,9 +15,12 @@ public sealed class ParquetService
     public ParquetService(string? directory = null) => extensionDirectory = directory ?? Path.Combine(new ProfileStore().DirectoryPath, "extensions");
 
     public async Task<ParquetPreview> PreviewRemoteAsync(ConnectionProfile profile, string bucket, string key, CancellationToken token)
-        => await QueryRemoteAsync(profile, bucket, key, ParquetQuery.Default, token);
+        => await ReadRemoteAsync(profile, bucket, key, ParquetQuery.Default, token, null, true);
 
     public async Task<ParquetPreview> QueryRemoteAsync(ConnectionProfile profile, string bucket, string key, string query, CancellationToken token, IReadOnlyList<string>? columns = null)
+        => await ReadRemoteAsync(profile, bucket, key, query, token, columns, false);
+
+    private async Task<ParquetPreview> ReadRemoteAsync(ConnectionProfile profile, string bucket, string key, string query, CancellationToken token, IReadOnlyList<string>? columns, bool quick)
     {
         profile.Validate();
         if (key.IndexOfAny(['*', '?', '[', ']']) >= 0)
@@ -25,18 +28,21 @@ public sealed class ParquetService
         // One query at a time; each isolated database has exactly one endpoint/secret.
         query = ParquetQuery.Normalize(query);
         await gate.WaitAsync(token);
-        try { return await Task.Run(() => ReadPreview(profile, bucket, key, query, token, columns), token); }
+        try { return await Task.Run(() => ReadPreview(profile, bucket, key, query, token, columns, quick), token); }
         finally { gate.Release(); }
     }
 
     public async Task<ParquetPreview> PreviewLocalAsync(string path, CancellationToken token)
-        => await QueryLocalAsync(path, ParquetQuery.Default, token);
+        => await ReadLocalAsync(path, ParquetQuery.Default, token, null, true);
 
     public async Task<ParquetPreview> QueryLocalAsync(string path, string query, CancellationToken token, IReadOnlyList<string>? columns = null)
+        => await ReadLocalAsync(path, query, token, columns, false);
+
+    private async Task<ParquetPreview> ReadLocalAsync(string path, string query, CancellationToken token, IReadOnlyList<string>? columns, bool quick)
     {
         query = ParquetQuery.Normalize(query);
         await gate.WaitAsync(token);
-        try { return await Task.Run(() => ReadPreview(null, "", Path.GetFullPath(path), query, token, columns), token); }
+        try { return await Task.Run(() => ReadPreview(null, "", Path.GetFullPath(path), query, token, columns, quick), token); }
         finally { gate.Release(); }
     }
 
@@ -54,7 +60,7 @@ public sealed class ParquetService
         {
             connection.Open();
             using var command = connection.CreateCommand();
-            command.CommandText = "SET memory_limit='256MB'; SET threads=2; SET preserve_insertion_order=false;";
+            command.CommandText = "SET memory_limit='256MB'; SET threads=2; SET preserve_insertion_order=false; SET parquet_metadata_cache=true; SET enable_external_file_cache=false;";
             command.ExecuteNonQuery();
             return connection;
         }
@@ -101,10 +107,11 @@ public sealed class ParquetService
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 
-    private ParquetPreview ReadPreview(ConnectionProfile? profile, string bucket, string key, string query, CancellationToken token, IReadOnlyList<string>? columns)
+    private ParquetPreview ReadPreview(ConnectionProfile? profile, string bucket, string key, string query, CancellationToken token, IReadOnlyList<string>? columns, bool quick)
     {
         using var connection = Open();
         using var command = connection.CreateCommand();
+        command.CommandTimeout = 0; // The caller's cancellation token owns the overall deadline.
         using var registration = token.Register(command.Cancel);
         try
         {
@@ -113,7 +120,7 @@ public sealed class ParquetService
             if (profile is not null)
             {
                 LoadHttp(command, token);
-                command.CommandText = "SET http_timeout=30;";
+                command.CommandText = $"SET http_timeout={PreviewReadPolicy.HttpTimeoutSeconds}; SET enable_http_metadata_cache=true;";
                 command.ExecuteNonQuery();
                 token.ThrowIfCancellationRequested();
                 var uri = new Uri(profile.Endpoint);
@@ -135,7 +142,8 @@ public sealed class ParquetService
             var scan = isCsv
                 ? $"read_csv({Literal(source)}, auto_detect=true, sample_size=2048, maximum_line_size=1048576, buffer_size=4194304, parallel=false)"
                 : $"read_parquet({Literal(source)}, file_row_number=false)";
-            command.CommandText = "SET enable_external_file_cache=false;";
+            // Initial previews need a few pages, not eagerly prefetched complete column chunks.
+            command.CommandText = $"SET disable_parquet_prefetching={(quick ? "true" : "false")};";
             command.ExecuteNonQuery();
             command.CommandText = $"CREATE TEMP VIEW archivo AS SELECT * FROM {scan}; CREATE TEMP VIEW parquet AS SELECT * FROM archivo;";
             command.ExecuteNonQuery();
@@ -149,8 +157,8 @@ public sealed class ParquetService
                 using (var statements = ExtractSingle(connection, query)) { }
                 var resultSchema = Describe(command, $"SELECT * FROM (\n{query}\n) AS result", token);
                 var available = resultSchema.Rows.Cast<DataRow>().ToDictionary(row => (string)row[0], row => (string)row[1], StringComparer.Ordinal);
-                var names = columns?.ToArray() ?? available.Keys.Take(64).ToArray();
-                if (names.Length is < 1 or > 64 || names.Distinct(StringComparer.Ordinal).Count() != names.Length || names.Any(name => !available.ContainsKey(name)))
+                var names = columns?.ToArray() ?? available.Keys.Take(quick ? PreviewReadPolicy.InitialColumns : PreviewReadPolicy.MaxColumns).ToArray();
+                if (names.Length is < 1 or > PreviewReadPolicy.MaxColumns || names.Distinct(StringComparer.Ordinal).Count() != names.Length || names.Any(name => !available.ContainsKey(name)))
                     throw new ParquetQueryException("Elige entre 1 y 64 columnas del resultado actual.");
                 var projection = string.Join(", ", names.Select(name => $"left(CAST({Identifier(name)} AS VARCHAR), 513) AS {Identifier(name)}"));
                 command.CommandText = $"SELECT {projection} FROM (\n{query}\n) AS result LIMIT 201;";
@@ -177,7 +185,7 @@ public sealed class ParquetService
                         }
                     rows.Rows.Add(values);
                 }
-                return new ParquetPreview(rows, schema, source, ResultSchema: resultSchema, RowsTruncated: rowsTruncated, CellsTruncated: cellsTruncated);
+                return new ParquetPreview(rows, schema, source, ResultSchema: resultSchema, RowsTruncated: rowsTruncated, CellsTruncated: cellsTruncated, IsQuickPreview: quick);
             }
             catch (DuckDBException exception) when (!token.IsCancellationRequested)
             {

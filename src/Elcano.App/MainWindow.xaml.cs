@@ -169,11 +169,11 @@ public partial class MainWindow : Window
         e.Column = new SelectableTextColumn
         {
             Header = ViewModel.PreviewRows?.Table?.Columns[e.PropertyName]?.Caption ?? e.PropertyName,
-            Binding = new Binding(e.PropertyName) { Mode = BindingMode.OneWay }, SortMemberPath = e.PropertyName, Width = new DataGridLength(150), IsReadOnly = true
+            Binding = new Binding(e.PropertyName) { Mode = BindingMode.OneWay }, SortMemberPath = e.PropertyName, Width = new DataGridLength(150), IsReadOnly = false
         };
     }
     private void SchemaColumn(object sender, DataGridAutoGeneratingColumnEventArgs e)
-        => e.Column = new SelectableTextColumn { Header = e.PropertyName, Binding = new Binding(e.PropertyName) { Mode = BindingMode.OneWay }, Width = new DataGridLength(180), IsReadOnly = true };
+        => e.Column = new SelectableTextColumn { Header = e.PropertyName, Binding = new Binding(e.PropertyName) { Mode = BindingMode.OneWay }, SortMemberPath = e.PropertyName, Width = new DataGridLength(180), IsReadOnly = false };
     private void SortPreview(object sender, DataGridSortingEventArgs e)
     {
         var descending = e.Column.SortDirection == ListSortDirection.Ascending;

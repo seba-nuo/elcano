@@ -34,6 +34,9 @@ internal static class PresentationChecks
             command.ExecuteNonQuery();
         }
         var service = new ParquetService(); var preview = await service.QueryLocalAsync(path, "SELECT * FROM archivo", CancellationToken.None);
+        var quick = await service.PreviewLocalAsync(path, CancellationToken.None);
+        Check(quick.IsQuickPreview && quick.Rows.Columns.Count == 12 && quick.Schema.Rows.Count == 74 && quick.ResultSchema!.Rows.Count == 74,
+            "La apertura rápida lee 12 columnas y conserva el esquema completo para ampliar la selección");
         Check(preview.Rows.Rows.Count == 200 && preview.Rows.Columns.Count == 64 && preview.ResultSchema!.Rows.Count == 74 && preview.RowsTruncated && preview.CellsTruncated, "Vista informa límites de filas, columnas y celdas recortadas");
         Check(preview.Rows.Rows[0][2] is DBNull && (string)preview.Rows.Rows[0][3] == "", "El resultado conserva NULL distinto de texto vacío");
         var chosen = await service.QueryLocalAsync(path, "SELECT * FROM archivo", CancellationToken.None, ["col-69", "id"]);

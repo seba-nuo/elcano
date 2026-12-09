@@ -76,7 +76,7 @@ public sealed partial class MainViewModel
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-            timeout.CancelAfter(TimeSpan.FromSeconds(60));
+            timeout.CancelAfter(PreviewReadPolicy.OperationTimeout);
             ParquetPreview result;
             try
             {
@@ -85,7 +85,7 @@ public sealed partial class MainViewModel
                     : await files.PreviewRemoteAsync(target.Profile, target.Bucket!, target.Key, timeout.Token);
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
-            { throw new ArgumentException("La apertura superó 60 segundos. Revisa el archivo y la conexión."); }
+            { throw new ArgumentException("La apertura superó 5 minutos. Prueba abrir una copia local o revisa la conexión. Puedes cancelar la lectura en cualquier momento."); }
             previewTarget = target; currentCacheKey = cacheKey; ShowPreview(result, name); SaveCurrentView();
         }
         finally { IsFileLoading = false; }
@@ -118,7 +118,7 @@ public sealed partial class MainViewModel
         {
             QueryError = "";
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-            timeout.CancelAfter(TimeSpan.FromSeconds(60));
+            timeout.CancelAfter(PreviewReadPolicy.OperationTimeout);
             var clock = Stopwatch.StartNew();
             ParquetPreview result;
             try
@@ -128,7 +128,7 @@ public sealed partial class MainViewModel
                     : await files.QueryRemoteAsync(target.Profile, target.Bucket!, target.Key, sql, timeout.Token, selectedResultColumns);
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
-            { throw new ParquetQueryException("La consulta superó 60 segundos. Reduce los datos consultados o añade un filtro."); }
+            { throw new ParquetQueryException("La consulta superó 5 minutos. Reduce las columnas consultadas o añade un filtro."); }
             LastExecutedQuery = sql;
             ShowPreview(result, PreviewTitle);
             PreviewSummary = $"{DescribePreview(result)} · {clock.ElapsedMilliseconds:N0} ms";
@@ -145,7 +145,8 @@ public sealed partial class MainViewModel
     }
     private static string DescribePreview(ParquetPreview preview)
         => $"{preview.Rows.Rows.Count} filas{(preview.RowsTruncated ? " (resultado parcial)" : "")} · {preview.Rows.Columns.Count} de {preview.ResultSchema?.Rows.Count ?? preview.Schema.Rows.Count} columnas" +
-            (preview.CellsTruncated ? " · celdas recortadas a 512 caracteres" : "");
+            (preview.CellsTruncated ? " · celdas recortadas a 512 caracteres" : "") +
+            (preview.IsQuickPreview && preview.Rows.Columns.Count < preview.Schema.Rows.Count ? " · vista rápida: amplía en Columnas" : "");
     private void ChooseColumns()
     {
         if (currentPreview?.ResultSchema is not { } schema) return;

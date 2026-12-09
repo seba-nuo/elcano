@@ -305,8 +305,8 @@
               </Border>
             </Grid>
             <TabControl Grid.Row="2" BorderThickness="0" Background="{DynamicResource Surface}" Visibility="{Binding IsTabularPreview, Converter={StaticResource BoolVisibility}}">
-              <TabItem Header="Datos"><DataGrid x:Name="PreviewGrid" ItemsSource="{Binding PreviewItems}" AutoGeneratingColumn="PreviewColumn" Sorting="SortPreview" ToolTip="Ordena solo las filas de esta vista. Para ordenar todo el archivo usa ORDER BY. Selecciona texto o celdas y pulsa Ctrl+C para copiar."/></TabItem>
-              <TabItem Header="Esquema"><DataGrid ItemsSource="{Binding PreviewSchema}" AutoGeneratingColumn="SchemaColumn"/></TabItem>
+              <TabItem Header="Datos"><DataGrid x:Name="PreviewGrid" IsReadOnly="False" ItemsSource="{Binding PreviewItems}" AutoGeneratingColumn="PreviewColumn" Sorting="SortPreview" ToolTip="Ctrl+C copia las celdas seleccionadas. Doble clic o F2 permite seleccionar texto dentro de una celda, siempre de solo lectura. Ordena solo esta vista; usa ORDER BY para ordenar el archivo completo."/></TabItem>
+              <TabItem Header="Esquema"><DataGrid IsReadOnly="False" ItemsSource="{Binding PreviewSchema}" AutoGeneratingColumn="SchemaColumn"/></TabItem>
             </TabControl>
             <TextBox Grid.Row="2" Text="{Binding PreviewText, Mode=OneWay}" Visibility="{Binding IsTextPreview, Converter={StaticResource BoolVisibility}}"
                      IsReadOnly="True" AcceptsReturn="True" FontFamily="Consolas" FontSize="13" TextWrapping="NoWrap"

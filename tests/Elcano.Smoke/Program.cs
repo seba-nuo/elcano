@@ -9,6 +9,7 @@ if (args.Length < 2) throw new ArgumentException("Uso: --local|--integration|--p
 var directory = Path.GetFullPath(args[1]);
 Directory.CreateDirectory(directory);
 if (args[0] == "--folder-protocol") { await FolderProtocolChecks.RunAsync(directory); return; }
+if (args[0] is "--preview-protocol" or "--preview-protocol-slow") { await PreviewProtocolChecks.RunAsync(directory, args[0] == "--preview-protocol-slow"); return; }
 var parquet = new ParquetService(Path.Combine(directory, "extensions"));
 if (args[0] == "--prepare-extensions")
 {

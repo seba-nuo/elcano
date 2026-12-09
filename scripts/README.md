@@ -23,6 +23,8 @@ Las cachés, archivos generados y copias locales de los ejemplos se guardan bajo
 
 `test.ps1 -Ui` ejecuta las pruebas WPF mantenidas en el repositorio y deja capturas de ambos temas en `TestResults/UI/`, también excluido de Git. `-NoBuild` reutiliza una compilación Release anterior y evita restaurar o compilar otra vez. Los modos `-Ui`, `-FolderProtocol` y `-Integration` se ejecutan por separado. GitHub Actions ejecuta los modos sin servidores externos y publica el ZIP como artefacto de la compilación.
 
+`test.ps1 -PreviewProtocol` sirve un Parquet real desde un servidor HTTP local con soporte de rangos y comprueba la lectura mediante DuckDB/httpfs, el esquema completo y la reducción de bytes de la vista rápida. Añade `-SlowPreview` para retrasar las respuestas 65 segundos y comprobar una apertura que supera el antiguo plazo de 60 segundos. Este caso lento es opcional; GitHub Actions ejecuta el caso rápido. Todos los modos se ejecutan por separado. Las pruebas WPF también escriben `TestResults/UI/scroll-performance.txt` con la duración de 24 desplazamientos horizontales y la cantidad máxima de celdas y controles de texto realizados.
+
 ## Ejemplos Parquet persistentes
 
 El generador usa por defecto `http://localhost:9000` y `http://localhost:9100`, con región `us-east-1`. Crea el bucket **`elcano-demo`** si aún no existe. Cada ejecución crea una carpeta `muestras-FECHA-HORA-ID/` diferente para conservar los ejemplos de ejecuciones anteriores.

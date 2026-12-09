@@ -124,13 +124,15 @@ Al **mover**, primero se copian y verifican todos los objetos inventariados y lu
 
 ## Visualización de archivos
 
-La vista previa muestra hasta **200 filas**, **64 columnas** y **512 caracteres por celda**. La pestaña **Esquema** muestra los nombres y tipos originales de las columnas, incluso si el archivo no contiene filas.
+La apertura inicial muestra hasta **200 filas**, las primeras **12 columnas** y **512 caracteres por celda**, para reducir la lectura de archivos anchos. Puedes ampliar la selección hasta **64 columnas** con **Columnas**. Las consultas ejecutadas manualmente muestran hasta 64 columnas. La pestaña **Esquema** conserva todos los nombres y tipos originales, incluso si el archivo no contiene filas.
 
 El encabezado indica cuántas columnas del resultado se están mostrando y avisa si hay filas o celdas recortadas. **Columnas** permite buscar y elegir entre 1 y 64 columnas, incluidas las posteriores a las primeras 64. Para cambiar la selección después de editar SQL, ejecuta primero la consulta. **Restablecer** vuelve a la selección inicial.
 
 Los encabezados conservan literalmente los guiones, guiones bajos y otros caracteres de los nombres. Al pulsar un encabezado se ordenan **solo las filas de la vista previa**, respetando el tipo numérico o de fecha; para ordenar el archivo completo utiliza **ORDER BY**. Los valores nulos aparecen como **NULL** en cursiva y se distinguen de una cadena vacía.
 
-El encabezado del visor muestra la ruta completa del archivo abierto, que se puede seleccionar y copiar. En **Datos** y **Esquema** puedes seleccionar texto dentro de una celda o seleccionar varias celdas y usar **Ctrl+C**. El contenido continúa siendo de solo lectura. TXT también permite seleccionar y copiar su texto.
+El encabezado del visor muestra la ruta completa del archivo abierto, que se puede seleccionar y copiar. En **Datos** y **Esquema** puedes seleccionar varias celdas y usar **Ctrl+C**. Haz doble clic o pulsa **F2** para seleccionar texto dentro de una celda; el contenido continúa siendo de solo lectura. TXT también permite seleccionar y copiar su texto.
+
+Las tablas reutilizan las celdas visibles y crean el control de selección de texto solo cuando lo necesitas. Al arrastrar el deslizador de una barra de desplazamiento, el contenido se actualiza al soltarlo. Esto reduce el trabajo de dibujo sin añadir una caché de imágenes o de archivos completos.
 
 Los CSV se leen como tablas UTF-8, con detección automática de separador, cabecera y tipos. Se admiten valores entre comillas y campos con saltos de línea. La detección de tipos utiliza una muestra de 2048 filas y cada línea CSV se limita a 1 MiB; archivos con tipos inconsistentes o formatos ambiguos pueden necesitar normalización antes de abrirlos.
 
@@ -171,11 +173,13 @@ Puedes seleccionar columnas, filtrar con **WHERE**, ordenar, agrupar y utilizar 
 - Escribe parte de un nombre o pulsa **Ctrl+Espacio** para ver columnas, tipos y palabras SQL. Usa las flechas para elegir y **Tab** o **Enter** para insertar; **Esc** cierra las sugerencias.
 - Pulsa **Restablecer** para volver a la consulta inicial.
 
-Se admite una consulta **SELECT** o **WITH** a la vez. Las consultas se limitan a 60 segundos y pueden interrumpirse con **Cancelar**. Si hay un error SQL, se muestra debajo del editor y se conserva el último resultado válido. El esquema y el autocompletado siguen mostrando las columnas originales del archivo. El alias **parquet** continúa disponible por compatibilidad con consultas anteriores.
+Se admite una consulta **SELECT** o **WITH** a la vez. La apertura y las consultas tienen un plazo total de **cinco minutos** y pueden interrumpirse con **Cancelar**. La lectura HTTP de Parquet y CSV admite hasta **120 segundos por petición**, dentro del plazo total. Si hay un error SQL, se muestra debajo del editor y se conserva el último resultado válido. El esquema y el autocompletado siguen mostrando las columnas originales del archivo. El alias **parquet** continúa disponible por compatibilidad con consultas anteriores.
 
 DuckDB se ejecuta integrado y las consultas se realizan en segundo plano. La extensión **httpfs** permite leer archivos remotos sin importarlos previamente a una base de datos.
 
 DuckDB utiliza dos hilos y un presupuesto de buffer de 256 MB. Ese presupuesto no limita toda la memoria de la aplicación. La cantidad de datos leídos depende de la estructura del Parquet; el límite de filas no garantiza una cantidad fija de bytes transferidos.
+
+La apertura rápida de Parquet evita la precarga de bloques completos de columnas y reutiliza metadatos durante la operación. Las consultas manuales conservan la precarga para los escaneos más amplios. No se mantiene una conexión nativa ni una caché de datos del archivo entre consultas; la caché de vistas descrita arriba sigue disponible. Consulta las [mediciones y decisiones de rendimiento](docs/preview-performance.md).
 
 Los valores de las tablas se presentan como texto. Para claves remotas de Parquet o CSV que contengan asteriscos, interrogaciones o corchetes, descarga el archivo y utiliza **Abrir archivo local**.
 
@@ -220,7 +224,7 @@ artifacts/Elcano-win-x64/
 
 Copia **toda esa carpeta** al otro equipo o comprímela como ZIP. El usuario final abre **Elcano.exe** y configura sus propias conexiones; no necesita instalar .NET por separado.
 
-El script también genera **artifacts/Elcano-win-x64.zip** y su suma **SHA-256**. Para una versión concreta puedes usar `-PackageVersion 0.2.1` y para otra carpeta de salida `-OutputDirectory artifacts/Elcano-0.2.1-win-x64`. Si la publicación está abierta, utiliza otra carpeta o cierra esa instancia antes de actualizarla.
+El script también genera **artifacts/Elcano-win-x64.zip** y su suma **SHA-256**. Para una versión concreta puedes usar `-PackageVersion 0.3.1` y para otra carpeta de salida `-OutputDirectory artifacts/Elcano-0.3.1-win-x64`. Si la publicación está abierta, utiliza otra carpeta o cierra esa instancia antes de actualizarla.
 
 Antes de generar el ZIP, comprueba las versiones revisadas, las sumas de los
 binarios nativos y la presencia e integridad de las licencias. Si una dependencia

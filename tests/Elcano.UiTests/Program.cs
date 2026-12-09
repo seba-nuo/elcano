@@ -51,7 +51,15 @@ internal static class Program
             typeof(MainWindow).GetMethod("InsertCompletion", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(window, null);
             Check(editor.Text == "SELECT \"total-ventas\" FROM archivo", "Autocompletar no duplica el identificador entre comillas");
             vm.QueryText = ParquetQuery.Default; Pump(window);
-            Check(Descendants(grid).OfType<TextBox>().Any(text => text.Text == "NULL" && text.FontStyle == FontStyles.Italic), "NULL tiene representación distinta del texto vacío");
+            Check(Descendants(grid).OfType<TextBlock>().Any(text => text.Text == "NULL" && text.FontStyle == FontStyles.Italic), "NULL tiene representación distinta del texto vacío");
+            grid.CurrentCell = new DataGridCellInfo(grid.Items[0], grid.Columns[0]); grid.Focus();
+            Check(grid.BeginEdit(), "Una celda permite seleccionar texto bajo demanda"); Pump(window);
+            var cellEditor = Descendants(grid).OfType<TextBox>().Single(); var originalValue = ((DataRowView)grid.Items[0])[0].ToString();
+            cellEditor.SelectAll();
+            Check(cellEditor.IsReadOnly && cellEditor.SelectedText == originalValue, "El editor bajo demanda permite seleccionar el valor sin modificarlo");
+            grid.Columns[0].OnPastingCellClipboardContent(grid.Items[0], "cambiado");
+            Check(((DataRowView)grid.Items[0])[0].ToString() == originalValue, "Pegar sobre una celda no modifica los datos de la vista");
+            grid.CommitEdit(DataGridEditingUnit.Cell, true); grid.CommitEdit(DataGridEditingUnit.Row, true); Pump(window);
             foreach (var dark in new[] { true, false })
             {
                 ThemeManager.Apply(dark); window.Width = 1080; window.Height = 680; Pump(window);
@@ -64,6 +72,7 @@ internal static class Program
             var picker = new ColumnsDialog(schema, ["col_69"]) { Owner = window, Left = -16000, Top = -16000, WindowStartupLocation = WindowStartupLocation.Manual };
             app.Dispatcher.BeginInvoke(() => { Check(picker.SelectedColumns.SequenceEqual(new[] { "col_69" }), "Selector permite elegir columnas posteriores a la 64"); picker.DialogResult = true; });
             Check(picker.ShowDialog() == true, "Selector confirma la elección de columnas");
+            BenchmarkPreviewScroll(window, vm, output);
             vm.SelectedProfile = new ConnectionProfile { Name = "Pruebas", Endpoint = "http://localhost:9000", AccessKey = "test", SecretKey = "test-secret" };
             vm.ConnectCommand.Execute(null); Wait(Idle(vm));
             CheckTransferInterface(app, window, vm, storage, output);
@@ -90,6 +99,30 @@ internal static class Program
         finally { vm.StopBackgroundWork(); window.Close(); app.Shutdown(); }
     }
     private static void Check(bool ok, string message) { if (!ok) throw new InvalidOperationException(message); Console.WriteLine("PASS " + message); }
+    private static void BenchmarkPreviewScroll(MainWindow window, MainViewModel vm, string output)
+    {
+        var file = Path.Combine(output, "scroll-wide.parquet");
+        using (var db = new DuckDBConnection("Data Source=:memory:"))
+        {
+            db.Open(); using var command = db.CreateCommand();
+            command.CommandText = $"COPY (SELECT {string.Join(",", Enumerable.Range(0, 64).Select(index => $"repeat('campo-{index}-', 60) AS \"col-{index}\""))} FROM range(200)) TO {ParquetService.Literal(file.Replace('\\', '/'))} (FORMAT PARQUET)";
+            command.ExecuteNonQuery();
+        }
+        Wait(vm.OpenLocalAsync(file)); vm.QueryText = "SELECT * FROM archivo"; vm.ExecuteQueryCommand.Execute(null); Wait(Idle(vm)); Pump(window);
+        var grid = (DataGrid)window.FindName("PreviewGrid");
+        var viewer = Descendants(grid).OfType<ScrollViewer>().First();
+        var clock = System.Diagnostics.Stopwatch.StartNew(); var maxCells = 0; var maxEditors = 0;
+        for (var index = 0; index < 24; index++)
+        {
+            viewer.ScrollToHorizontalOffset(viewer.ScrollableWidth * (index % 4) / 3); Pump(window);
+            maxCells = Math.Max(maxCells, Descendants(grid).OfType<DataGridCell>().Count());
+            maxEditors = Math.Max(maxEditors, Descendants(grid).OfType<TextBox>().Count());
+        }
+        clock.Stop();
+        Check(grid.Columns.Count == 64 && maxEditors == 0 && maxCells < 500, "El scroll de 64 columnas mantiene celdas virtualizadas sin editores de texto permanentes");
+        var report = $"horizontal_scroll_24_steps_ms={clock.ElapsedMilliseconds}; max_realized_cells={maxCells}; max_text_editors={maxEditors}";
+        File.WriteAllText(Path.Combine(output, "scroll-performance.txt"), report); Console.WriteLine(report);
+    }
     private static void CheckTransferInterface(Application app, MainWindow window, MainViewModel vm, FakeStorage storage, string output)
     {
         var explorer = (ListBox)window.FindName("ObjectGrid");
